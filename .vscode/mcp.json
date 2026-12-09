@@ -1,0 +1,8 @@
+{
+  "servers": {
+    "apify": {
+      "type": "http",
+      "url": "https://mcp.apify.com/?tools=actors%2Cdocs%2Capidojo%2Ftweet-scraper%2Capify%2Fweb-fetch%2Capify%2Fweb-search"
+    }
+  }
+}
