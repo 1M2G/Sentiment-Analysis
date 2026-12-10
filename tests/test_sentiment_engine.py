@@ -138,6 +138,16 @@ class SentimentEngineTests(unittest.TestCase):
             self.assertIsNone(results[1]["topic_sentiment"])
             self.assertIn("not mentioned", results[1]["topic_status"])
 
+            science_result = predict_texts(
+                model,
+                ["Scientists shared a discovery. Delivery was awful."],
+                topic="Science",
+            )[0]
+            self.assertEqual(
+                science_result["topic_evidence"],
+                "Scientists shared a discovery.",
+            )
+
     def test_topic_supervised_training_persists_topic_mode(self):
         examples = [
             ("phone", "The screen is beautiful", "positive"),

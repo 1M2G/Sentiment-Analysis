@@ -34,6 +34,56 @@ _TOPIC_STOP_WORDS = {
     "in", "is", "it", "of", "on", "or", "the", "to", "was", "were",
     "with",
 }
+_TOPIC_CATEGORY_TERMS = {
+    "science": {
+        "science", "scientific", "research", "researcher", "researchers",
+        "experiment", "experiments", "physics", "biology", "chemistry",
+        "astronomy", "astronomers", "scientist", "scientists",
+    },
+    "technology": {
+        "technology", "tech", "software", "device", "digital", "internet",
+        "computer", "smartphone", "app", "robot", "robotics",
+    },
+    "art culture": {
+        "art", "culture", "music", "film", "movie", "painting", "artist",
+        "design", "creative", "literature", "book",
+    },
+    "soccer": {
+        "soccer", "football", "goal", "match", "striker", "goalkeeper",
+        "fifa", "team", "player",
+    },
+    "entertainment": {
+        "entertainment", "celebrity", "concert", "cinema", "series", "actor",
+        "show", "music", "movie",
+    },
+    "gaming": {
+        "gaming", "game", "videogame", "gameplay", "console", "gamer",
+        "xbox", "playstation", "nintendo",
+    },
+    "business": {
+        "business", "company", "market", "stock", "startup", "finance",
+        "economy", "revenue", "profit",
+    },
+    "politics": {
+        "politics", "government", "election", "president", "parliament",
+        "policy", "politician",
+    },
+    "health": {
+        "health", "medical", "healthcare", "doctor", "disease", "hospital",
+        "wellness", "medicine",
+    },
+    "climate": {
+        "climate", "weather", "emissions", "carbon", "warming", "environment",
+        "renewable", "pollution",
+    },
+    "education": {
+        "education", "school", "university", "student", "teacher", "learning",
+        "classroom",
+    },
+    "world news": {
+        "world", "international", "global", "conflict", "country", "nation",
+    },
+}
 
 
 def preprocess_text(text: Any) -> str:
@@ -792,9 +842,12 @@ def predict_texts(
 
 @lru_cache(maxsize=256)
 def _topic_terms(topic: str) -> frozenset[str]:
+    normalized_topic = " ".join(_TOKEN_RE.findall(preprocess_text(topic)))
+    category_terms = _TOPIC_CATEGORY_TERMS.get(normalized_topic, set())
+    tokens = set(_TOKEN_RE.findall(preprocess_text(topic))) | category_terms
     return frozenset(
         token
-        for token in _TOKEN_RE.findall(preprocess_text(topic))
+        for token in tokens
         if token not in _TOPIC_STOP_WORDS
     )
 
