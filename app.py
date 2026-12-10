@@ -10,7 +10,7 @@ from typing import Any
 from sentiment_engine import load_model, predict_texts
 
 
-PAGE = """<!doctype html>
+PAGE = r"""<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -102,7 +102,7 @@ PAGE = """<!doctype html>
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                texts: textArea.value.split(/\r?\n/).map(text => text.trim()).filter(Boolean)
+                texts: textArea.value.split(String.fromCharCode(10)).map(text => text.trim()).filter(Boolean)
               })
             });
         const result = await response.json();
@@ -125,7 +125,7 @@ PAGE = """<!doctype html>
       const content = [
         columns.map(quote).join(","),
         ...rows.map(row => columns.map(column => quote(row[column])).join(","))
-      ].join("\r\n");
+      ].join(String.fromCharCode(13, 10));
       const link = document.createElement("a");
       link.href = URL.createObjectURL(new Blob([content], { type: "text/csv;charset=utf-8" }));
       link.download = "sentiment_predictions.csv";
@@ -167,6 +167,10 @@ def extract_csv_texts(content: str) -> tuple[list[str], str]:
 
 class SentimentRequestHandler(BaseHTTPRequestHandler):
     def do_GET(self) -> None:
+        if self.path == "/favicon.ico":
+            self.send_response(204)
+            self.end_headers()
+            return
         if self.path != "/":
             self.send_error(404)
             return
