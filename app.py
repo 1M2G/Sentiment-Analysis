@@ -190,8 +190,8 @@ PAGE = r"""<!doctype html>
           <span id="badge" class="badge">🏁 First pulse · 3 posts</span>
         </section>
         <section class="card summary" aria-labelledby="summary-title">
-          <h2 id="summary-title">Mood snapshot</h2>
-          <p id="summary-hint" class="helper">Your sentiment mix will appear after analysis.</p>
+          <h2 id="summary-title">Comment counts by mood</h2>
+          <p id="summary-hint" class="helper">Each number is a count of comments, not a model label.</p>
           <div class="sentiment-counts">
             <div class="sentiment-count"><span class="count-label positive-dot">Positive</span><strong id="positive-count">—</strong></div>
             <div class="sentiment-count"><span class="count-label neutral-dot">Neutral</span><strong id="neutral-count">—</strong></div>
@@ -255,11 +255,12 @@ PAGE = r"""<!doctype html>
     function updateSnapshot(items) {
       const counts = { Positive: 0, Neutral: 0, Negative: 0 };
       for (const item of items) counts[item.sentiment] = (counts[item.sentiment] || 0) + 1;
-      document.querySelector("#positive-count").textContent = counts.Positive;
-      document.querySelector("#neutral-count").textContent = counts.Neutral;
-      document.querySelector("#negative-count").textContent = counts.Negative;
+      const formatCount = count => `${count} ${count === 1 ? "post" : "posts"}`;
+      document.querySelector("#positive-count").textContent = formatCount(counts.Positive);
+      document.querySelector("#neutral-count").textContent = formatCount(counts.Neutral);
+      document.querySelector("#negative-count").textContent = formatCount(counts.Negative);
       document.querySelector("#summary-hint").textContent =
-        `${items.length} comment${items.length === 1 ? "" : "s"} in this snapshot`;
+        `Counts from ${items.length} analyzed comment${items.length === 1 ? "" : "s"}; these are totals, not encoded labels.`;
     }
 
     function moodCell(value) {
