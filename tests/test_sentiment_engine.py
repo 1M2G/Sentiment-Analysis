@@ -1,0 +1,129 @@
+import csv
+import tempfile
+import unittest
+from pathlib import Path
+
+from app import extract_csv_texts
+from sentiment_engine import (
+    load_labelled_data,
+    load_model,
+    predict_texts,
+    preprocess_text,
+    train_model,
+)
+
+
+class SentimentEngineTests(unittest.TestCase):
+    def test_preprocessing_keeps_negation_and_hashtag_words(self):
+        text = preprocess_text("I wouldn't recommend #BadService https://example.com")
+
+        self.assertIn("not recommend", text)
+        self.assertIn("badservice", text)
+        self.assertNotIn("https", text)
+
+    def test_csv_loader_detects_message_column_and_keeps_quoted_commas(self):
+        texts, column = extract_csv_texts(
+            'id,message\n1,"I love this, really!"\n2,"The service was poor."\n'
+        )
+
+        self.assertEqual(column, "message")
+        self.assertEqual(texts, ["I love this, really!", "The service was poor."])
+
+    def test_training_saves_a_reusable_model_and_scores_batch(self):
+        examples = [
+            ("I love this excellent and wonderful experience", "positive"),
+            ("This is great and I feel very happy", "positive"),
+            ("Amazing quality and fantastic service", "positive"),
+            ("I hate this awful and terrible experience", "negative"),
+            ("This is bad and I feel very upset", "negative"),
+            ("Horrible quality and dreadful service", "negative"),
+            ("The meeting starts at three this afternoon", "neutral"),
+            ("The package arrived on Tuesday morning", "neutral"),
+            ("I read the report and saved the document", "neutral"),
+        ]
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            dataset_path = root / "training.csv"
+            with dataset_path.open("w", encoding="utf-8", newline="") as dataset_file:
+                writer = csv.writer(dataset_file)
+                writer.writerow(["message", "sentiment"])
+                writer.writerows(examples)
+            model_path = root / "model.json"
+            metrics_path = root / "metrics.json"
+
+            metrics = train_model(
+                dataset_path=dataset_path,
+                model_path=model_path,
+                metrics_path=metrics_path,
+                test_size=0.33,
+                random_state=7,
+            )
+
+            model = load_model(model_path)
+            results = predict_texts(
+                model,
+                [
+                    "Amazing quality and fantastic service",
+                    "The package arrived on Tuesday morning",
+                ],
+            )
+            self.assertTrue(model_path.is_file())
+            self.assertTrue(metrics_path.is_file())
+            self.assertEqual(metrics["rows_used"], len(examples))
+            self.assertEqual(len(metrics["models"]), 1)
+            self.assertEqual(len(results), 2)
+            self.assertEqual(
+                {row["sentiment"] for row in results}, {"Neutral", "Positive"}
+            )
+            self.assertTrue(
+                all(0 <= row["confidence"] <= 1 for row in results)
+            )
+
+    def test_training_rejects_unknown_labels(self):
+        with tempfile.TemporaryDirectory() as temp_dir:
+            dataset_path = Path(temp_dir) / "training.csv"
+            with dataset_path.open("w", encoding="utf-8", newline="") as dataset_file:
+                writer = csv.writer(dataset_file)
+                writer.writerow(["message", "sentiment"])
+                writer.writerows(
+                    [
+                        ("Message one", "positive"),
+                        ("Message two", "negative"),
+                        ("Message three", "mixed"),
+                    ]
+                )
+
+            with self.assertRaisesRegex(ValueError, "Unsupported sentiment label"):
+                train_model(dataset_path=dataset_path)
+
+    def test_loader_removes_exact_duplicates_and_rejects_conflicting_labels(self):
+        examples = [
+            ("A lovely day outside", "positive"),
+            ("A lovely day outside", "positive"),
+            ("The sunshine feels wonderful", "positive"),
+            ("A terrible day outside", "negative"),
+            ("A dreadful day outside", "negative"),
+            ("The meeting is tomorrow", "neutral"),
+            ("The meeting starts tomorrow", "neutral"),
+        ]
+        with tempfile.TemporaryDirectory() as temp_dir:
+            dataset_path = Path(temp_dir) / "training.csv"
+            with dataset_path.open("w", encoding="utf-8", newline="") as dataset_file:
+                writer = csv.writer(dataset_file)
+                writer.writerow(["message", "sentiment"])
+                writer.writerows(examples)
+
+            data, removed = load_labelled_data(dataset_path)
+            self.assertEqual(len(data), 6)
+            self.assertEqual(removed, 1)
+
+            with dataset_path.open("a", encoding="utf-8", newline="") as dataset_file:
+                csv.writer(dataset_file).writerow(
+                    ("A lovely day outside", "negative")
+                )
+            with self.assertRaisesRegex(ValueError, "conflicting sentiment labels"):
+                load_labelled_data(dataset_path)
+
+
+if __name__ == "__main__":
+    unittest.main()

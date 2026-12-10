@@ -2,6 +2,8 @@
 
 A complete Python project for collecting public X (formerly Twitter) posts, preprocessing text, comparing TF-IDF vectorisation, training three sentiment classifiers, and visualising results.
 
+It also includes a labelled chat-message dataset, a reproducible training/evaluation pipeline, a saved model, and a local browser UI for single-message and batch predictions.
+
 ## What the project does
 
 1. Collects posts from X API v2 or loads an existing CSV.
@@ -23,9 +25,16 @@ Sentiment-Analysis/
 │   └── 05_sentiment_visualisation.ipynb
 ├── datasets/
 │   ├── raw_messages.csv
-│   └── cleaned_messages.csv
+│   ├── cleaned_messages.csv
+│   └── chat_dataset.csv
 ├── models/
+│   ├── sentiment_model.json
+│   └── metrics.json
 ├── visualisations/
+├── sentiment_engine.py
+├── train.py
+├── app.py
+├── tests/
 ├── requirements.txt
 └── README.md
 ```
@@ -76,9 +85,33 @@ The API notebook accepts search keywords, hashtags, phrases, time boundaries, an
 
 CSV collection is supported when API access is unavailable. It accepts flexible column names and normalises them to `post_id`, `text`, `created_at`, `author_id`, `lang`, and engagement fields.
 
-## Notebook execution order
+## Train the model and run the UI
 
-Run each notebook from the repository root:
+The supplied `datasets/chat_dataset.csv` contains 584 labelled messages (`message,sentiment`): 147 negative, 259 neutral, and 178 positive. The training loader validates the columns and labels, removes identical messages, and rejects conflicting sentiment labels. Dataset and evaluation details are generated in `models/metrics.json`.
+
+From the repository root, install dependencies, train, and start the UI:
+
+```powershell
+py -m pip install -r requirements.txt
+py train.py
+py app.py
+```
+
+The trainer uses a stratified holdout to evaluate a Multinomial Naive Bayes classifier by macro F1, then refits it on all labelled rows and saves `models/sentiment_model.json`. Text is encoded as TF-IDF word unigrams and bigrams; preprocessing retains negation and hashtag words. The JSON model artifact contains the fitted vocabulary, IDF weights, and classifier parameters. This standalone pipeline uses Python's standard library for training and inference, so it avoids native-extension requirements.
+
+The UI starts at `http://127.0.0.1:8000`. Enter one message or paste multiple messages separated by newlines. Alternatively, upload a CSV; the app detects a `message`, `text`, or `content` column (or uses the first column). Results can be downloaded as a CSV. The UI displays Naive Bayes confidence, which is not a guarantee of correctness.
+
+On the supplied data, the held-out accuracy is 0.769 and macro F1 is 0.731. Negative-class recall is 0.429, so the model misses some negative messages; inspect the per-class report and confusion matrix in `models/metrics.json` before relying on predictions. These scores are comparison metrics, not guarantees of real-world performance. The source dataset has repeated and templated messages, so results may not generalize to varied, real-world language.
+
+Run the focused automated tests with:
+
+```powershell
+py -m unittest discover -s tests -v
+```
+
+## Optional notebook workflow
+
+Run the notebooks from the repository root when using the optional collection and visualisation workflow:
 
 1. `01_data_collection.ipynb`: collect posts or upload a CSV into `datasets/raw_messages.csv`.
 2. `02_data_preprocessing.ipynb`: clean text and write `datasets/cleaned_messages.csv`.
@@ -90,7 +123,15 @@ The preprocessed and visualisation outputs are not model training labels. Collec
 
 ## Labelled training data
 
-Place a genuine labelled CSV in `datasets/` with either:
+The app's training entry point uses `datasets/chat_dataset.csv`. To use another labelled CSV, provide its path:
+
+```powershell
+py train.py --dataset datasets\your_labels.csv
+```
+
+The CSV must include `message,sentiment` columns. Supported sentiment labels are `positive`, `negative`, and `neutral` (case-insensitive).
+
+For notebook-based training, place a genuine labelled CSV in `datasets/` with either:
 
 ```text
 text,sentiment
@@ -101,11 +142,11 @@ text,sentiment
 
 The sentiment column may use `positive`, `negative`, `neutral`, or the exact labels `Positive`, `Negative`, `Neutral`. The training notebook can also map configured source names such as `label`, `text`, and numeric encodings.
 
-Set `LABELLED_DATA_PATH` in the notebook and configure `TEXT_COLUMN`, `LABEL_COLUMN`, and `LABEL_MAPPING`. Obtain an appropriately licensed public dataset or manually annotate a representative sample. No fake training dataset or fake `.pkl` file is included.
+The training notebook is configured to read `datasets/chat_dataset.csv` and its `message` and `sentiment` columns. Change these settings to use another source. The included model artifact is generated from this labelled data by the training pipeline.
 
-## Model selection and prediction
+## Model evaluation and prediction
 
-The training notebook uses a stratified train/test split, pipeline-based TF-IDF vectorisation, and macro F1 for model selection. It prints and saves confusion matrices and classification reports. It writes `models/sentiment_model.pkl` only after at least two classes and a successful split are present.
+The standalone training pipeline uses a stratified train/test split, TF-IDF vectorisation, and macro F1 evaluation. The training script saves the confusion matrix and classification report in `models/metrics.json`. The optional notebook workflow compares several scikit-learn models and writes `models/sentiment_model.pkl`.
 
 ```python
 import joblib
