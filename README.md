@@ -9,8 +9,8 @@ It also includes a labelled chat-message dataset, a reproducible training/evalua
 1. Collects posts from X API v2 or loads an existing CSV.
 2. Cleans and tokenises text while retaining useful emoji and negation signals.
 3. Compares Count and TF-IDF representations.
-4. Trains Multinomial Naive Bayes, Logistic Regression, and Linear SVM models.
-5. Selects the best model using macro F1-score and saves a reusable pipeline.
+4. Compares six text classifiers using a stratified holdout.
+5. Selects the best classifier using macro F1-score and saves a reusable model.
 6. Produces sentiment charts and word clouds.
 
 ## Project structure
@@ -97,11 +97,19 @@ py train.py
 py app.py
 ```
 
-The trainer uses a stratified holdout to evaluate a Multinomial Naive Bayes classifier by macro F1, then refits it on all labelled rows and saves `models/sentiment_model.json`. Text is encoded as TF-IDF word unigrams and bigrams; preprocessing retains negation and hashtag words. The JSON model artifact contains the fitted vocabulary, IDF weights, and classifier parameters. This standalone pipeline uses Python's standard library for training and inference, so it avoids native-extension requirements.
+The trainer uses a fixed, stratified 80/20 holdout to compare Multinomial Naive Bayes, Complement Naive Bayes, Logistic Regression, Linear SVM, SGD Classifier, and Random Forest. It selects the highest macro F1, refits that classifier on all labelled rows, and saves `models/sentiment_model.json`. All use the same TF-IDF word unigram/bigram features and text preprocessing. The report in `models/metrics.json` contains each candidate's accuracy, macro metrics, class report, and confusion matrix. The standalone training and inference pipeline uses Python's standard library and does not require native ML extensions.
 
-The UI starts at `http://127.0.0.1:8000`. Enter one message or paste multiple messages separated by newlines. Alternatively, upload a CSV; the app detects a `message`, `text`, or `content` column (or uses the first column). Results can be downloaded as a CSV. The UI displays Naive Bayes confidence, which is not a guarantee of correctness.
+The UI starts at `http://127.0.0.1:8000`. Enter one message or paste multiple messages separated by newlines, and optionally enter a topic. Alternatively, upload a CSV; the app detects a `message`, `text`, or `content` column (or uses the first column) and an optional `topic` column. Results show general comment tone separately from topic sentiment and can be downloaded as CSV. Confidence scores help compare predictions but are not calibrated probabilities.
 
-On the supplied data, the held-out accuracy is 0.769 and macro F1 is 0.731. Negative-class recall is 0.429, so the model misses some negative messages; inspect the per-class report and confusion matrix in `models/metrics.json` before relying on predictions. These scores are comparison metrics, not guarantees of real-world performance. The source dataset has repeated and templated messages, so results may not generalize to varied, real-world language.
+With the included dataset and seed, Linear SVM is selected (holdout accuracy 0.917, macro F1 0.907). SGD Classifier scores 0.898/0.891, Logistic Regression 0.889/0.882, Complement Naive Bayes 0.852/0.841, Multinomial Naive Bayes 0.769/0.731, and Random Forest 0.611/0.508 (accuracy/macro F1). These results are from one split of a small, templated dataset and may overstate performance on natural X comments; inspect the per-class report and confusion matrix before relying on predictions.
+
+### Topic-aware predictions and training data
+
+The supplied dataset only has `message,sentiment`; it has no subject/topic labels. The app therefore cannot learn which sentiment belongs to which topic from this dataset alone. If a topic is entered, it only assigns topic sentiment from sentence(s) that explicitly mention the topic and labels that estimate as not topic-supervised. If the topic is absent from the message, topic sentiment is left blank rather than guessed. Overall comment sentiment remains available.
+
+For genuinely topic-conditioned predictions, train on manually or otherwise reliably annotated CSV rows with `topic,message,sentiment` columns. Every row must have a topic. The trainer learns topic/comment pairs and the UI can then score each message against its supplied topic; batch CSV uploads can have a different topic on each row. Do not assign topics or sentiment labels automatically and reuse them as training truth.
+
+The pipeline records LSTM, BERT, DistilBERT, and Sentence Transformer models as not evaluated: PyTorch/Transformers are not installed in the target environment, and 546 deduplicated short messages are not enough to train a reliable neural model from scratch. Pretrained transformer models would require added dependencies, model downloads, and a larger, representative topic-labelled dataset.
 
 Run the focused automated tests with:
 
@@ -129,7 +137,7 @@ The app's training entry point uses `datasets/chat_dataset.csv`. To use another 
 py train.py --dataset datasets\your_labels.csv
 ```
 
-The CSV must include `message,sentiment` columns. Supported sentiment labels are `positive`, `negative`, and `neutral` (case-insensitive).
+The CSV must include `message,sentiment` columns, or `topic,message,sentiment` for topic-supervised training. Supported sentiment labels are `positive`, `negative`, and `neutral` (case-insensitive). Specify alternative text/label/topic column names with `--text-column`, `--label-column`, and `--topic-column`.
 
 For notebook-based training, place a genuine labelled CSV in `datasets/` with either:
 
@@ -146,7 +154,7 @@ The training notebook is configured to read `datasets/chat_dataset.csv` and its 
 
 ## Model evaluation and prediction
 
-The standalone training pipeline uses a stratified train/test split, TF-IDF vectorisation, and macro F1 evaluation. The training script saves the confusion matrix and classification report in `models/metrics.json`. The optional notebook workflow compares several scikit-learn models and writes `models/sentiment_model.pkl`.
+The standalone training pipeline uses a stratified train/test split, TF-IDF vectorisation, candidate comparison, and macro F1 selection. The training script saves all comparison reports in `models/metrics.json`. The optional notebook workflow compares several scikit-learn models and writes `models/sentiment_model.pkl`.
 
 ```python
 import joblib

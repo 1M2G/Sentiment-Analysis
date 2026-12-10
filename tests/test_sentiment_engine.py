@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from app import extract_csv_texts
+from app import extract_csv_rows, extract_csv_texts
 from sentiment_engine import (
     load_labelled_data,
     load_model,
@@ -28,6 +28,15 @@ class SentimentEngineTests(unittest.TestCase):
 
         self.assertEqual(column, "message")
         self.assertEqual(texts, ["I love this, really!", "The service was poor."])
+
+    def test_csv_loader_reads_row_topics(self):
+        rows, text_column, topic_column = extract_csv_rows(
+            'message,topic\n"The screen is beautiful",phone\n"The battery is poor",battery\n'
+        )
+
+        self.assertEqual(text_column, "message")
+        self.assertEqual(topic_column, "topic")
+        self.assertEqual([row["topic"] for row in rows], ["phone", "battery"])
 
     def test_training_saves_a_reusable_model_and_scores_batch(self):
         examples = [
@@ -70,7 +79,7 @@ class SentimentEngineTests(unittest.TestCase):
             self.assertTrue(model_path.is_file())
             self.assertTrue(metrics_path.is_file())
             self.assertEqual(metrics["rows_used"], len(examples))
-            self.assertEqual(len(metrics["models"]), 1)
+            self.assertEqual(len(metrics["models"]), 6)
             self.assertEqual(len(results), 2)
             self.assertEqual(
                 {row["sentiment"] for row in results}, {"Neutral", "Positive"}
@@ -78,6 +87,90 @@ class SentimentEngineTests(unittest.TestCase):
             self.assertTrue(
                 all(0 <= row["confidence"] <= 1 for row in results)
             )
+            self.assertIn(
+                metrics["model"],
+                {score["model"] for score in metrics["models"]},
+            )
+            self.assertEqual(
+                metrics["model"],
+                max(metrics["models"], key=lambda score: score["f1_macro"])["model"],
+            )
+            self.assertFalse(metrics["topic_supervision"])
+
+    def test_topic_prediction_only_scores_text_that_mentions_target(self):
+        examples = [
+            ("The phone is excellent and fast", "positive"),
+            ("The phone works great and reliably", "positive"),
+            ("The phone is terrible and slow", "negative"),
+            ("The phone broke and feels awful", "negative"),
+            ("The phone arrived on Tuesday", "neutral"),
+            ("The phone is available today", "neutral"),
+        ]
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            dataset_path = root / "training.csv"
+            with dataset_path.open("w", encoding="utf-8", newline="") as dataset_file:
+                writer = csv.writer(dataset_file)
+                writer.writerow(["message", "sentiment"])
+                writer.writerows(examples)
+            model_path = root / "model.json"
+
+            train_model(
+                dataset_path=dataset_path,
+                model_path=model_path,
+                metrics_path=root / "metrics.json",
+                random_state=7,
+            )
+            model = load_model(model_path)
+            results = predict_texts(
+                model,
+                [
+                    "The phone feels excellent. The delivery was awful.",
+                    "The service was excellent.",
+                ],
+                topic="phone",
+            )
+
+            self.assertEqual(results[0]["topic_evidence"], "The phone feels excellent.")
+            self.assertIsNotNone(results[0]["topic_sentiment"])
+            self.assertEqual(results[0]["topic_sentiment"], "Positive")
+            self.assertEqual(results[0]["sentiment"], "Negative")
+            self.assertIsNone(results[1]["topic_sentiment"])
+            self.assertIn("not mentioned", results[1]["topic_status"])
+
+    def test_topic_supervised_training_persists_topic_mode(self):
+        examples = [
+            ("phone", "The screen is beautiful", "positive"),
+            ("phone", "This phone is fantastic", "positive"),
+            ("phone", "The phone screen is awful", "negative"),
+            ("phone", "This phone is dreadful", "negative"),
+            ("phone", "The phone arrived today", "neutral"),
+            ("phone", "The phone is available now", "neutral"),
+        ]
+        with tempfile.TemporaryDirectory() as temp_dir:
+            root = Path(temp_dir)
+            dataset_path = root / "training.csv"
+            with dataset_path.open("w", encoding="utf-8", newline="") as dataset_file:
+                writer = csv.writer(dataset_file)
+                writer.writerow(["topic", "message", "sentiment"])
+                writer.writerows(examples)
+            model_path = root / "model.json"
+
+            metrics = train_model(
+                dataset_path=dataset_path,
+                model_path=model_path,
+                metrics_path=root / "metrics.json",
+                random_state=7,
+            )
+
+            result = predict_texts(
+                load_model(model_path),
+                ["The screen is beautiful"],
+                topic="phone",
+            )[0]
+            self.assertTrue(metrics["topic_supervision"])
+            self.assertIsNotNone(result["topic_sentiment"])
+            self.assertIn("trained on labelled", result["topic_status"])
 
     def test_training_rejects_unknown_labels(self):
         with tempfile.TemporaryDirectory() as temp_dir:

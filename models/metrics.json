@@ -2,6 +2,9 @@
   "dataset": "chat_dataset.csv",
   "rows_used": 546,
   "rows_removed": 38,
+  "topic_column": null,
+  "topic_supervision": false,
+  "topic_supervision_note": "No topic column was supplied; the classifier predicts general comment tone and cannot learn topic-specific polarity.",
   "class_distribution": {
     "Negative": 142,
     "Neutral": 232,
@@ -14,7 +17,8 @@
     "rows": 108
   },
   "evaluation_metric": "macro F1",
-  "model": "Multinomial Naive Bayes",
+  "selection_rule": "Highest stratified holdout macro F1; ties use listed order.",
+  "model": "Linear SVM",
   "models": [
     {
       "accuracy": 0.7685185185185185,
@@ -66,6 +70,267 @@
         ]
       ],
       "model": "Multinomial Naive Bayes"
+    },
+    {
+      "accuracy": 0.8518518518518519,
+      "precision_macro": 0.8660801564027371,
+      "recall_macro": 0.8288880769699184,
+      "f1_macro": 0.8406194465600407,
+      "classification_report": {
+        "Negative": {
+          "precision": 0.9090909090909091,
+          "recall": 0.7142857142857143,
+          "f1-score": 0.8,
+          "support": 28
+        },
+        "Neutral": {
+          "precision": 0.8181818181818182,
+          "recall": 0.9782608695652174,
+          "f1-score": 0.8910891089108911,
+          "support": 46
+        },
+        "Positive": {
+          "precision": 0.8709677419354839,
+          "recall": 0.7941176470588235,
+          "f1-score": 0.8307692307692308,
+          "support": 34
+        },
+        "macro avg": {
+          "precision": 0.8660801564027371,
+          "recall": 0.8288880769699184,
+          "f1-score": 0.8406194465600407,
+          "support": 108
+        },
+        "accuracy": 0.8518518518518519
+      },
+      "confusion_matrix": [
+        [
+          20,
+          5,
+          3
+        ],
+        [
+          0,
+          45,
+          1
+        ],
+        [
+          2,
+          5,
+          27
+        ]
+      ],
+      "model": "Complement Naive Bayes"
+    },
+    {
+      "accuracy": 0.8888888888888888,
+      "precision_macro": 0.8810386473429951,
+      "recall_macro": 0.8837230544391671,
+      "f1_macro": 0.881778807565914,
+      "classification_report": {
+        "Negative": {
+          "precision": 0.8333333333333334,
+          "recall": 0.8928571428571429,
+          "f1-score": 0.8620689655172413,
+          "support": 28
+        },
+        "Neutral": {
+          "precision": 0.9347826086956522,
+          "recall": 0.9347826086956522,
+          "f1-score": 0.9347826086956522,
+          "support": 46
+        },
+        "Positive": {
+          "precision": 0.875,
+          "recall": 0.8235294117647058,
+          "f1-score": 0.8484848484848485,
+          "support": 34
+        },
+        "macro avg": {
+          "precision": 0.8810386473429951,
+          "recall": 0.8837230544391671,
+          "f1-score": 0.881778807565914,
+          "support": 108
+        },
+        "accuracy": 0.8888888888888888
+      },
+      "confusion_matrix": [
+        [
+          25,
+          1,
+          2
+        ],
+        [
+          1,
+          43,
+          2
+        ],
+        [
+          4,
+          2,
+          28
+        ]
+      ],
+      "model": "Logistic Regression"
+    },
+    {
+      "accuracy": 0.9166666666666666,
+      "precision_macro": 0.9063725712901126,
+      "recall_macro": 0.9080197296309828,
+      "f1_macro": 0.9070418312708007,
+      "classification_report": {
+        "Negative": {
+          "precision": 0.8620689655172413,
+          "recall": 0.8928571428571429,
+          "f1-score": 0.8771929824561403,
+          "support": 28
+        },
+        "Neutral": {
+          "precision": 0.9782608695652174,
+          "recall": 0.9782608695652174,
+          "f1-score": 0.9782608695652174,
+          "support": 46
+        },
+        "Positive": {
+          "precision": 0.8787878787878788,
+          "recall": 0.8529411764705882,
+          "f1-score": 0.8656716417910447,
+          "support": 34
+        },
+        "macro avg": {
+          "precision": 0.9063725712901126,
+          "recall": 0.9080197296309828,
+          "f1-score": 0.9070418312708007,
+          "support": 108
+        },
+        "accuracy": 0.9166666666666666
+      },
+      "confusion_matrix": [
+        [
+          25,
+          0,
+          3
+        ],
+        [
+          0,
+          45,
+          1
+        ],
+        [
+          4,
+          1,
+          29
+        ]
+      ],
+      "model": "Linear SVM"
+    },
+    {
+      "accuracy": 0.8981481481481481,
+      "precision_macro": 0.8892255892255893,
+      "recall_macro": 0.8935269760077945,
+      "f1_macro": 0.8909318507877436,
+      "classification_report": {
+        "Negative": {
+          "precision": 0.8333333333333334,
+          "recall": 0.8928571428571429,
+          "f1-score": 0.8620689655172413,
+          "support": 28
+        },
+        "Neutral": {
+          "precision": 0.9555555555555556,
+          "recall": 0.9347826086956522,
+          "f1-score": 0.945054945054945,
+          "support": 46
+        },
+        "Positive": {
+          "precision": 0.8787878787878788,
+          "recall": 0.8529411764705882,
+          "f1-score": 0.8656716417910447,
+          "support": 34
+        },
+        "macro avg": {
+          "precision": 0.8892255892255893,
+          "recall": 0.8935269760077945,
+          "f1-score": 0.8909318507877436,
+          "support": 108
+        },
+        "accuracy": 0.8981481481481481
+      },
+      "confusion_matrix": [
+        [
+          25,
+          1,
+          2
+        ],
+        [
+          1,
+          43,
+          2
+        ],
+        [
+          4,
+          1,
+          29
+        ]
+      ],
+      "model": "SGD Classifier"
+    },
+    {
+      "accuracy": 0.6111111111111112,
+      "precision_macro": 0.7970588235294117,
+      "recall_macro": 0.5357142857142857,
+      "f1_macro": 0.5084893643540939,
+      "classification_report": {
+        "Negative": {
+          "precision": 1.0,
+          "recall": 0.10714285714285714,
+          "f1-score": 0.19354838709677416,
+          "support": 28
+        },
+        "Neutral": {
+          "precision": 0.5411764705882353,
+          "recall": 1.0,
+          "f1-score": 0.7022900763358779,
+          "support": 46
+        },
+        "Positive": {
+          "precision": 0.85,
+          "recall": 0.5,
+          "f1-score": 0.6296296296296295,
+          "support": 34
+        },
+        "macro avg": {
+          "precision": 0.7970588235294117,
+          "recall": 0.5357142857142857,
+          "f1-score": 0.5084893643540939,
+          "support": 108
+        },
+        "accuracy": 0.6111111111111112
+      },
+      "confusion_matrix": [
+        [
+          3,
+          22,
+          3
+        ],
+        [
+          0,
+          46,
+          0
+        ],
+        [
+          0,
+          17,
+          17
+        ]
+      ],
+      "model": "Random Forest"
     }
-  ]
+  ],
+  "not_evaluated": {
+    "LSTM": "Not evaluated: PyTorch and Transformers are not installed; the available labelled dataset is too small to train a reliable neural classifier.",
+    "DistilBERT": "Not evaluated: PyTorch and Transformers are not installed; the available labelled dataset is too small to train a reliable neural classifier.",
+    "BERT": "Not evaluated: PyTorch and Transformers are not installed; the available labelled dataset is too small to train a reliable neural classifier.",
+    "Sentence Transformer": "Not evaluated: PyTorch and Transformers are not installed; the available labelled dataset is too small to train a reliable neural classifier."
+  }
 }

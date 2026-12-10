@@ -6,6 +6,7 @@ import io
 import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from typing import Any
+from urllib.parse import parse_qs, urlsplit
 
 from sentiment_engine import load_model, predict_texts
 
@@ -18,10 +19,11 @@ PAGE = r"""<!doctype html>
   <title>Sentiment Analyzer</title>
   <style>
     :root { color-scheme: light; font-family: system-ui, sans-serif; color: #172033; }
-    body { max-width: 900px; margin: 3rem auto; padding: 0 1rem; background: #f5f7fb; }
+    body { max-width: 1000px; margin: 3rem auto; padding: 0 1rem; background: #f5f7fb; }
     main { padding: 2rem; background: white; border-radius: 14px; box-shadow: 0 8px 30px #18223a12; }
     h1 { margin-top: 0; }
-    textarea { box-sizing: border-box; width: 100%; min-height: 170px; padding: 12px; }
+    textarea, input[type="text"] { box-sizing: border-box; width: 100%; padding: 12px; }
+    textarea { min-height: 170px; }
     input, button { margin: 0.6rem 0; }
     button { padding: 0.7rem 1rem; border: 0; border-radius: 7px; color: white; background: #3157c8; cursor: pointer; }
     button:disabled { opacity: 0.6; cursor: wait; }
@@ -37,10 +39,15 @@ PAGE = r"""<!doctype html>
 <body>
   <main>
     <h1>Sentiment Analyzer</h1>
-    <p>Enter one message or paste multiple messages, one per line. You can also upload a CSV with a message, text, or content column.</p>
+    <p id="model-info" class="hint">Selected classifier: {{SELECTED_MODEL}}</p>
+    <p>Classify the overall tone, or provide the subject to get a topic-focused estimate from text that mentions it.</p>
+    <p class="hint">Confidence is a score for comparing predictions, not a calibrated probability.</p>
+    <label for="topic">Topic or subject (optional; e.g. delivery, product quality)</label>
+    <input id="topic" type="text" placeholder="What is this comment about?">
     <label for="messages">Messages</label>
     <textarea id="messages" placeholder="I love this product!&#10;The delivery was disappointing."></textarea>
     <div><label for="csv-file">Or choose a CSV file:</label> <input id="csv-file" type="file" accept=".csv,text/csv"></div>
+    <p class="hint">A CSV may include a topic column for different subjects on each row. Topic-specific predictions are only learned when training data includes labelled topic/comment pairs. Without those labels, the app only analyzes sentences that explicitly mention the topic.</p>
     <button id="analyze" type="button">Analyze sentiment</button>
     <span id="status" role="status" class="hint"></span>
     <div class="table-wrap"><table id="results"></table></div>
@@ -48,6 +55,7 @@ PAGE = r"""<!doctype html>
   </main>
   <script>
     const textArea = document.querySelector("#messages");
+    const topicInput = document.querySelector("#topic");
     const fileInput = document.querySelector("#csv-file");
     const analyzeButton = document.querySelector("#analyze");
     const downloadButton = document.querySelector("#download");
@@ -64,8 +72,15 @@ PAGE = r"""<!doctype html>
       const head = document.createElement("tr");
       for (const column of columns) {
         const cell = document.createElement("th");
-        cell.textContent = column === "sentiment" ? "Sentiment" :
-          column === "confidence" ? "Confidence" : "Text";
+        const headings = {
+          sentiment: "Overall sentiment",
+          confidence: "Overall confidence",
+          topic_sentiment: "Topic sentiment",
+          topic_confidence: "Topic confidence",
+          topic_status: "Topic context",
+          topic_evidence: "Topic-matched text"
+        };
+        cell.textContent = headings[column] || (column === "topic" ? "Topic" : "Text");
         head.append(cell);
       }
       const thead = document.createElement("thead");
@@ -76,7 +91,7 @@ PAGE = r"""<!doctype html>
         for (const column of columns) {
           const cell = document.createElement("td");
           const value = item[column];
-          cell.textContent = column === "confidence" && value != null
+          cell.textContent = column.endsWith("confidence") && value != null
             ? `${(Number(value) * 100).toFixed(1)}%`
             : String(value ?? "");
           row.append(cell);
@@ -93,7 +108,7 @@ PAGE = r"""<!doctype html>
       try {
         const file = fileInput.files[0];
         const response = file
-          ? await fetch("/predict-csv", {
+          ? await fetch(`/predict-csv?topic=${encodeURIComponent(topicInput.value)}`, {
               method: "POST",
               headers: { "Content-Type": "text/csv; charset=utf-8" },
               body: await file.text()
@@ -102,7 +117,8 @@ PAGE = r"""<!doctype html>
               method: "POST",
               headers: { "Content-Type": "application/json" },
               body: JSON.stringify({
-                texts: textArea.value.split(String.fromCharCode(10)).map(text => text.trim()).filter(Boolean)
+                texts: textArea.value.split(String.fromCharCode(10)).map(text => text.trim()).filter(Boolean),
+                topic: topicInput.value.trim()
               })
             });
         const result = await response.json();
@@ -141,7 +157,15 @@ MODEL = None
 
 
 def extract_csv_texts(content: str) -> tuple[list[str], str]:
-    """Choose a text column from uploaded CSV content and return non-empty rows."""
+    """Choose a text column from uploaded CSV content."""
+    rows, column, _ = extract_csv_rows(content)
+    return [row["text"] for row in rows], column
+
+
+def extract_csv_rows(
+    content: str, default_topic: str = ""
+) -> tuple[list[dict[str, str]], str, str | None]:
+    """Read message and optional topic columns from an uploaded CSV."""
     reader = csv.DictReader(io.StringIO(content))
     if not reader.fieldnames or not any(name and name.strip() for name in reader.fieldnames):
         raise ValueError("The uploaded CSV must include a header row.")
@@ -155,14 +179,25 @@ def extract_csv_texts(content: str) -> tuple[list[str], str]:
         ),
         first_column,
     )
-    texts = []
+    topic_column = next(
+        (
+            name for name in reader.fieldnames
+            if name and name.strip().casefold() == "topic"
+        ),
+        None,
+    )
+    rows = []
     for row in reader:
         value = row.get(column)
         if value and value.strip():
-            texts.append(value.strip())
-    if not texts:
+            row_topic = row.get(topic_column, "") if topic_column else ""
+            rows.append({
+                "text": value.strip(),
+                "topic": (row_topic or "").strip() or default_topic.strip(),
+            })
+    if not rows:
         raise ValueError("The uploaded CSV contains no non-empty message rows.")
-    return texts, column
+    return rows, column, topic_column
 
 
 class SentimentRequestHandler(BaseHTTPRequestHandler):
@@ -174,7 +209,7 @@ class SentimentRequestHandler(BaseHTTPRequestHandler):
         if self.path != "/":
             self.send_error(404)
             return
-        body = PAGE.encode("utf-8")
+        body = PAGE.replace("{{SELECTED_MODEL}}", MODEL.model_name).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", "text/html; charset=utf-8")
         self.send_header("Content-Length", str(len(body)))
@@ -196,13 +231,26 @@ class SentimentRequestHandler(BaseHTTPRequestHandler):
                     isinstance(text, str) for text in texts
                 ):
                     raise ValueError("Expected a JSON object with a list of text strings.")
-            elif self.path == "/predict-csv":
-                texts, _ = extract_csv_texts(content)
+                topic = payload.get("topic", "")
+                topics = payload.get("topics")
+                if not isinstance(topic, str):
+                    raise ValueError("The topic must be a text string.")
+                if topics is not None and (
+                    not isinstance(topics, list)
+                    or not all(value is None or isinstance(value, str) for value in topics)
+                ):
+                    raise ValueError("Per-message topics must be a list of text strings.")
+                results = predict_texts(MODEL, texts, topic=topic, topics=topics)
+            elif urlsplit(self.path).path == "/predict-csv":
+                default_topic = parse_qs(urlsplit(self.path).query).get("topic", [""])[0]
+                rows, _, _ = extract_csv_rows(content, default_topic)
+                texts = [row["text"] for row in rows]
+                topics = [row["topic"] for row in rows]
+                results = predict_texts(MODEL, texts, topics=topics)
             else:
                 self.send_error(404)
                 return
 
-            results = predict_texts(MODEL, texts)
             self._send_json({"results": results})
         except (UnicodeDecodeError, json.JSONDecodeError, csv.Error, ValueError) as error:
             self._send_json({"error": str(error)}, status=400)
